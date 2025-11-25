@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Recovery Diary - 로컬 버전 v2</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap');
+        body { font-family: 'Noto Sans KR', sans-serif; }
+        .gradient-bg { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        @media print { .no-print { display: none !important; } }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 min-h-screen">
+    <div id="app" class="max-w-4xl mx-auto p-4 sm:p-6">
+        <!-- 헤더 -->
+        <div class="bg-white rounded-2xl shadow-lg p-6 mb-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-3xl font-bold text-gray-800">AI Recovery Diary</h1>
+                    <p class="text-gray-600 mt-1">💙 로컬 버전 v2 (모바일 녹음 개선)</p>
+                </div>
+                <div class="text-5xl">💙</div>
+            </div>
+        </div>
+
+        <!-- 보안 경고 배너 (필요시 표시) -->
+        <div id="security-warning" style="display:none;" class="bg-amber-100 border-2 border-amber-400 rounded-2xl p-4 mb-6 no-print">
+            <div class="flex items-start gap-3">
+                <span class="text-2xl">⚠️</span>
+                <div>
+                    <h3 class="font-bold text-amber-800">녹음 기능 제한 안내</h3>
+                    <p class="text-sm text-amber-700 mt-1" id="security-message"></p>
+                    <p class="text-xs text-amber-600 mt-2">💡 대안: 아래 "파일 업로드" 기능으로 미리 녹음한 파일을 첨부할 수 있어요!</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 데이터 관리 섹션 -->
+        <div class="bg-gradient-to-r from-emerald-50 to-teal-50 border-2 border-emerald-300 rounded-2xl shadow-lg p-6 mb-6 no-print">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">⚙️ 데이터 관리</h2>
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="exportToCSV()" class="bg-green-500 hover:bg-green-600 text-white py-3 rounded-lg font-bold transition">
+                    📥 CSV로 내보내기
+                </button>
+                <button onclick="importFromCSV()" class="bg-blue-500 hover:bg-blue-600 text-white py-3 rounded-lg font-bold transition">
+                    📤 CSV로 가져오기
+                </button>
+                <button onclick="clearAllData()" class="bg-red-500 hover:bg-red-600 text-white py-3 rounded-lg font-bold transition">
+                    🗑️ 모든 데이터 삭제
+                </button>
+                <button onclick="downloadJSON()" class="bg-purple-500 hover:bg-purple-600 text-white py-3 rounded-lg font-bold transition">
+                    💾 JSON 백업
+                </button>
+            </div>
+            <input type="file" id="csvInput" style="display:none;" accept=".csv">
+            <input type="file" id="jsonInput" style="display:none;" accept=".json">
+            <p class="text-sm text-gray-600 mt-3">💡 팁: 주 1회 CSV 내보내기로 백업하세요!</p>
+        </div>
+
+        <!-- 네비게이션 -->
+        <div class="bg-white rounded-2xl shadow-lg p-2 mb-6 no-print">
+            <div class="grid grid-cols-4 gap-2">
+                <button onclick="switchView('pain')" id="nav-pain" class="nav-btn flex flex-col items-center py-3 rounded-xl transition bg-blue-500 text-white">
+                    <span class="text-2xl mb-1">💊</span>
+                    <span class="text-xs font-medium">통증기록</span>
+                </button>
+                <button onclick="switchView('speech')" id="nav-speech" class="nav-btn flex flex-col items-center py-3 rounded-xl transition text-gray-600 hover:bg-gray-100">
+                    <span class="text-2xl mb-1">🗣️</span>
+                    <span class="text-xs font-medium">언어기록</span>
+                </button>
+                <button onclick="switchView('history')" id="nav-history" class="nav-btn flex flex-col items-center py-3 rounded-xl transition text-gray-600 hover:bg-gray-100">
+                    <span class="text-2xl mb-1">📜</span>
+                    <span class="text-xs font-medium">히스토리</span>
+                </button>
+                <button onclick="switchView('charts')" id="nav-charts" class="nav-btn flex flex-col items-center py-3 rounded-xl transition text-gray-600 hover:bg-gray-100">
+                    <span class="text-2xl mb-1">📊</span>
+                    <span class="text-xs font-medium">차트</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 메인 콘텐츠 -->
+        <div class="bg-white rounded-2xl shadow-lg p-6">
+            <!-- 통증 기록 화면 -->
+            <div id="view-pain" class="view-content">
+                <div class="space-y-6">
+                    <div class="bg-gradient-to-r from-blue-50 to-purple-50 p-6 rounded-2xl">
+                        <h2 class="text-2xl font-bold text-gray-800 mb-2">💊 오늘의 통증 기록</h2>
+                        <p class="text-gray-600">수술 후 회복 과정을 기록해요</p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">날짜</label>
+                            <input type="date" id="pain-date" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">시간대</label>
+                            <select id="pain-time" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                                <option value="morning">🌅 아침</option>
+                                <option value="afternoon">☀️ 오후</option>
+                                <option value="evening">🌙 저녁</option>
+                                <option value="night">🌃 밤</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">
+                            통증 정도 (0-10): <span id="pain-value" class="text-2xl font-bold text-red-500">5</span>
+                        </label>
+                        <input type="range" id="pain-score" min="0" max="10" value="5" class="w-full h-3 bg-gradient-to-r from-green-200 via-yellow-200 to-red-500 rounded-lg cursor-pointer">
+                        <div class="flex justify-between text-xs text-gray-500 mt-1">
+                            <span>😊 없음</span>
+                            <span>😐 보통</span>
+                            <span>😣 심함</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">통증 유형 (중복 선택)</label>
+                        <div class="grid grid-cols-3 gap-2" id="pain-types">
+                            <button type="button" onclick="togglePainType('sharp')" data-value="sharp" class="pain-type-btn px-3 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">⚡ 찌르는</button>
+                            <button type="button" onclick="togglePainType('dull')" data-value="dull" class="pain-type-btn px-3 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">💭 둔한</button>
+                            <button type="button" onclick="togglePainType('burning')" data-value="burning" class="pain-type-btn px-3 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">🔥 화끈거림</button>
+                            <button type="button" onclick="togglePainType('tingling')" data-value="tingling" class="pain-type-btn px-3 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">✨ 저림</button>
+                            <button type="button" onclick="togglePainType('tight')" data-value="tight" class="pain-type-btn px-3 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">🔒 조임</button>
+                            <button type="button" onclick="togglePainType('throbbing')" data-value="throbbing" class="pain-type-btn px-3 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">💓 욱신거림</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">통증 부위</label>
+                        <div class="grid grid-cols-2 gap-2" id="pain-locations">
+                            <button type="button" onclick="togglePainLocation('nose-inside')" class="pain-loc-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">👃 코 내부</button>
+                            <button type="button" onclick="togglePainLocation('philtrum')" class="pain-loc-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">💋 인중</button>
+                            <button type="button" onclick="togglePainLocation('upper-lip')" class="pain-loc-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">👄 윗입술</button>
+                            <button type="button" onclick="togglePainLocation('nasal-ala')" class="pain-loc-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">🌙 비익</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">붓기 정도</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="setPainData('swelling', 'mild')" class="swell-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">🟢 경미</button>
+                            <button onclick="setPainData('swelling', 'moderate')" class="swell-btn px-4 py-3 rounded-lg text-sm font-medium bg-yellow-500 text-white">🟡 보통</button>
+                            <button onclick="setPainData('swelling', 'severe')" class="swell-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">🔴 심함</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">호흡 상태</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="setPainData('breathing', 'blocked')" class="breath-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">🚫 막힘</button>
+                            <button onclick="setPainData('breathing', 'partial')" class="breath-btn px-4 py-3 rounded-lg text-sm font-medium bg-cyan-500 text-white">🌬️ 부분적</button>
+                            <button onclick="setPainData('breathing', 'clear')" class="breath-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">✅ 원활</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">감정 상태</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="setPainData('emotion', 'calm')" class="emo-btn px-4 py-3 rounded-lg text-sm font-medium bg-pink-500 text-white">😌 평온</button>
+                            <button onclick="setPainData('emotion', 'anxious')" class="emo-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">😰 불안</button>
+                            <button onclick="setPainData('emotion', 'fatigued')" class="emo-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">😴 피로</button>
+                            <button onclick="setPainData('emotion', 'sensitive')" class="emo-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">🥺 예민</button>
+                            <button onclick="setPainData('emotion', 'blank')" class="emo-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">😶 무감각</button>
+                            <button onclick="setPainData('emotion', 'hopeful')" class="emo-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">🌟 희망적</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">
+                            에너지 레벨 (0-5): <span id="energy-value" class="text-2xl font-bold text-green-500">3</span>
+                        </label>
+                        <input type="range" id="energy-score" min="0" max="5" value="3" class="w-full h-3 bg-gradient-to-r from-gray-300 to-green-500 rounded-lg cursor-pointer">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">💊 복용 약물</label>
+                        <input type="text" id="pain-medications" placeholder="예: 타이레놀 500mg, 항생제" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">📝 오늘의 메모</label>
+                        <textarea id="pain-notes" rows="4" placeholder="특별히 기록하고 싶은 내용" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"></textarea>
+                    </div>
+
+                    <button onclick="savePainRecord()" class="w-full bg-gradient-to-r from-blue-500 to-purple-500 text-white py-4 rounded-xl font-bold text-lg hover:shadow-lg transition">
+                        💾 통증 기록 저장하기
+                    </button>
+
+                    <div id="pain-message" style="display:none;" class="p-4 rounded-xl"></div>
+                </div>
+            </div>
+
+            <!-- 언어 기록 화면 -->
+            <div id="view-speech" class="view-content" style="display:none;">
+                <div class="space-y-6">
+                    <div class="bg-gradient-to-r from-pink-50 to-purple-50 p-6 rounded-2xl">
+                        <h2 class="text-2xl font-bold text-gray-800 mb-2">🗣️ 오늘의 언어 기록</h2>
+                        <p class="text-gray-600">발음 재활 과정을 기록해요</p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">날짜</label>
+                            <input type="date" id="speech-date" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">시간대</label>
+                            <select id="speech-time" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                                <option value="morning">🌅 아침</option>
+                                <option value="afternoon">☀️ 오후</option>
+                                <option value="evening">🌙 저녁</option>
+                                <option value="night">🌃 밤</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 녹음 섹션 (개선됨) -->
+                    <div class="bg-blue-50 p-4 rounded-xl">
+                        <label class="block text-sm font-medium text-gray-700 mb-3">🎤 음성 녹음</label>
+                        
+                        <!-- 녹음 상태 표시 -->
+                        <div id="recording-status" class="mb-3 p-3 rounded-lg bg-gray-100">
+                            <p class="text-sm text-gray-600" id="status-text">🔍 녹음 기능을 확인 중...</p>
+                        </div>
+
+                        <div class="space-y-3">
+                            <!-- 직접 녹음 (지원되는 경우만) -->
+                            <div id="direct-recording-section">
+                                <p class="text-xs text-gray-600 mb-2 font-medium">옵션 1: 직접 녹음하기</p>
+                                <div class="flex gap-2">
+                                    <button onclick="startRecording()" id="record-btn" class="flex-1 bg-red-500 hover:bg-red-600 text-white py-3 rounded-lg font-bold transition disabled:bg-gray-400 disabled:cursor-not-allowed">
+                                        🔴 녹음 시작
+                                    </button>
+                                    <button onclick="stopRecording()" id="stop-btn" class="flex-1 bg-gray-400 text-white py-3 rounded-lg font-bold transition" disabled>
+                                        ⏹️ 녹음 정지
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- 녹음 시간 표시 -->
+                            <div id="recording-time" style="display:none;" class="text-center bg-red-100 py-2 rounded-lg">
+                                <p class="text-sm font-bold text-red-600">⏱️ 녹음 중... <span id="timer">0:00</span></p>
+                            </div>
+
+                            <!-- 파일 업로드 (항상 사용 가능) -->
+                            <div class="border-t border-gray-200 pt-3 mt-3">
+                                <p class="text-xs text-gray-600 mb-2 font-medium">옵션 2: 녹음 파일 업로드</p>
+                                <label class="flex items-center justify-center gap-2 bg-indigo-500 hover:bg-indigo-600 text-white py-3 rounded-lg font-bold transition cursor-pointer">
+                                    <span>📂 오디오 파일 선택</span>
+                                    <input type="file" id="audio-upload" accept="audio/*" class="hidden" onchange="handleAudioUpload(event)">
+                                </label>
+                                <p class="text-xs text-gray-500 mt-1 text-center">MP3, WAV, M4A, AAC 등 지원</p>
+                            </div>
+
+                            <!-- 재생 섹션 -->
+                            <div id="playback-section" style="display:none;" class="bg-white p-3 rounded-lg border border-gray-200">
+                                <p class="text-xs text-gray-600 mb-2 font-medium">💾 녹음/업로드된 오디오</p>
+                                <audio id="audio-playback" controls class="w-full mb-2"></audio>
+                                <p id="audio-filename" class="text-xs text-gray-500 mb-2"></p>
+                                <div class="flex gap-2">
+                                    <button onclick="downloadRecording()" class="flex-1 bg-green-500 hover:bg-green-600 text-white py-2 rounded-lg font-bold transition text-sm">
+                                        📥 다운로드
+                                    </button>
+                                    <button onclick="discardRecording()" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white py-2 rounded-lg font-bold transition text-sm">
+                                        🗑️ 삭제
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-lg font-bold text-gray-800 mb-3">🅱️ 양순음 평가 (0-5)</h3>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    ㅂ (바, 밥, 부부): <span id="cons-b-val" class="text-lg font-bold text-blue-600">3</span>
+                                </label>
+                                <input type="range" id="cons-b" min="0" max="5" value="3" class="w-full h-2 bg-blue-200 rounded-lg cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    ㅃ (빠, 빵, 뿌리): <span id="cons-bb-val" class="text-lg font-bold text-blue-600">3</span>
+                                </label>
+                                <input type="range" id="cons-bb" min="0" max="5" value="3" class="w-full h-2 bg-blue-200 rounded-lg cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    ㅍ (파, 포도, 피): <span id="cons-p-val" class="text-lg font-bold text-blue-600">3</span>
+                                </label>
+                                <input type="range" id="cons-p" min="0" max="5" value="3" class="w-full h-2 bg-blue-200 rounded-lg cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    ㅁ (마, 모자, 무): <span id="cons-m-val" class="text-lg font-bold text-blue-600">3</span>
+                                </label>
+                                <input type="range" id="cons-m" min="0" max="5" value="3" class="w-full h-2 bg-blue-200 rounded-lg cursor-pointer">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-lg font-bold text-gray-800 mb-3">🔵 원순모음 평가 (0-5)</h3>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    ㅗ (오, 고, 보): <span id="vowel-o-val" class="text-lg font-bold text-purple-600">3</span>
+                                </label>
+                                <input type="range" id="vowel-o" min="0" max="5" value="3" class="w-full h-2 bg-purple-200 rounded-lg cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    ㅜ (우, 구, 부): <span id="vowel-u-val" class="text-lg font-bold text-purple-600">3</span>
+                                </label>
+                                <input type="range" id="vowel-u" min="0" max="5" value="3" class="w-full h-2 bg-purple-200 rounded-lg cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    ㅚ (외, 되, 쇠): <span id="vowel-oe-val" class="text-lg font-bold text-purple-600">3</span>
+                                </label>
+                                <input type="range" id="vowel-oe" min="0" max="5" value="3" class="w-full h-2 bg-purple-200 rounded-lg cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    ㅟ (위, 귀, 뒤): <span id="vowel-wi-val" class="text-lg font-bold text-purple-600">3</span>
+                                </label>
+                                <input type="range" id="vowel-wi" min="0" max="5" value="3" class="w-full h-2 bg-purple-200 rounded-lg cursor-pointer">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-lg font-bold text-gray-800 mb-3">📊 전체 명료도 (Self-rated)</h3>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    발음 명료도 (0-10): <span id="clarity-val" class="text-lg font-bold text-green-600">5</span>
+                                </label>
+                                <input type="range" id="clarity" min="0" max="10" value="5" class="w-full h-2 bg-green-200 rounded-lg cursor-pointer">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">
+                                    문장 완성도 (0-10): <span id="sentence-val" class="text-lg font-bold text-green-600">5</span>
+                                </label>
+                                <input type="range" id="sentence" min="0" max="10" value="5" class="w-full h-2 bg-green-200 rounded-lg cursor-pointer">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">📝 오늘 시도한 단어/문장</label>
+                        <textarea id="test-content" rows="3" placeholder="예: 바나나, 부모님, 뿌리 등" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"></textarea>
+                    </div>
+
+                    <div class="bg-amber-50 p-4 rounded-xl">
+                        <h3 class="text-sm font-bold text-gray-800 mb-3">🔬 Praat 분석값 (선택사항)</h3>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs text-gray-600 mb-1">F1 포먼트 (Hz)</label>
+                                <input type="number" id="praat-f1" placeholder="예: 500" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-600 mb-1">F2 포먼트 (Hz)</label>
+                                <input type="number" id="praat-f2" placeholder="예: 1500" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">💭 오늘의 메모</label>
+                        <textarea id="speech-notes" rows="4" placeholder="오늘 느낀 어려움, 개선사항 등" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"></textarea>
+                    </div>
+
+                    <button onclick="saveSpeechRecord()" class="w-full bg-gradient-to-r from-pink-500 to-purple-500 text-white py-4 rounded-xl font-bold text-lg hover:shadow-lg transition">
+                        💾 언어 기록 저장하기
+                    </button>
+
+                    <div id="speech-message" style="display:none;" class="p-4 rounded-xl"></div>
+                </div>
+            </div>
+
+            <!-- 히스토리 화면 -->
+            <div id="view-history" class="view-content" style="display:none;">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6">📜 전체 기록</h2>
+                
+                <div class="flex gap-3 mb-4">
+                    <button onclick="loadPainHistory()" class="flex-1 bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600">
+                        💊 통증 기록 보기
+                    </button>
+                    <button onclick="loadSpeechHistory()" class="flex-1 bg-pink-500 text-white px-4 py-2 rounded-lg hover:bg-pink-600">
+                        🗣️ 언어 기록 보기
+                    </button>
+                </div>
+                
+                <div id="history-container" class="space-y-4"></div>
+            </div>
+
+            <!-- 차트 화면 -->
+            <div id="view-charts" class="view-content" style="display:none;">
+                <h2 class="text-2xl font-bold text-gray-800 mb-6">📊 회복 추이</h2>
+                
+                <div class="space-y-6">
+                    <div class="bg-gradient-to-r from-blue-50 to-purple-50 p-4 rounded-xl">
+                        <h3 class="font-bold text-gray-800 mb-3">💊 통증 추이</h3>
+                        <canvas id="pain-chart"></canvas>
+                    </div>
+                    
+                    <div class="bg-gradient-to-r from-pink-50 to-purple-50 p-4 rounded-xl">
+                        <h3 class="font-bold text-gray-800 mb-3">🗣️ 언어 발전 추이</h3>
+                        <canvas id="speech-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="text-center mt-6 text-sm text-gray-600 no-print">
+            <p>Made with 💙 for 민주님</p>
+            <p class="mt-1">✨ 로컬 저장 + CSV 내보내기 + 모바일 호환</p>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 전역 변수 ====================
+        let painData = { painTypes: [], painLocations: [], swelling: 'moderate', breathing: 'partial', emotion: 'calm' };
+        let speechData = {};
+        
+        // 녹음 관련 변수
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let recordingStartTime = null;
+        let timerInterval = null;
+        let currentAudioBlob = null;
+        let currentAudioFilename = null;
+        let recordingSupported = false;
+
+        // ==================== 초기화 ====================
+        document.addEventListener('DOMContentLoaded', function() {
+            setDefaultDate();
+            attachEventListeners();
+            loadDataFromLocalStorage();
+            checkRecordingSupport();
+        });
+
+        // ==================== 녹음 지원 체크 (핵심 개선) ====================
+        async function checkRecordingSupport() {
+            const statusEl = document.getElementById('status-text');
+            const recordBtn = document.getElementById('record-btn');
+            const warningEl = document.getElementById('security-warning');
+            const warningMsgEl = document.getElementById('security-message');
+            const directRecordingSection = document.getElementById('direct-recording-section');
+
+            // 1. 기본 API 지원 확인
+            const hasMediaDevices = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+            
+            if (!hasMediaDevices) {
+                statusEl.textContent = '❌ 이 브라우저는 녹음을 지원하지 않습니다';
+                statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-red-100';
+                recordBtn.disabled = true;
+                recordingSupported = false;
+                
+                warningEl.style.display = 'block';
+                warningMsgEl.textContent = '브라우저가 녹음 API를 지원하지 않습니다. 최신 Chrome, Safari, Firefox를 사용해 주세요.';
+                return;
+            }
+
+            // 2. HTTPS 체크 (모바일에서 중요)
+            const isSecure = location.protocol === 'https:' || 
+                           location.hostname === 'localhost' || 
+                           location.hostname === '127.0.0.1' ||
+                           location.protocol === 'file:';
+            
+            const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+
+            if (!isSecure && isMobile) {
+                statusEl.textContent = '⚠️ 모바일에서 직접 녹음 불가 (HTTPS 필요)';
+                statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-amber-100';
+                recordBtn.disabled = true;
+                recordingSupported = false;
+
+                warningEl.style.display = 'block';
+                warningMsgEl.innerHTML = `
+                    <strong>모바일 브라우저 보안 제한:</strong><br>
+                    모바일에서 마이크를 사용하려면 HTTPS 보안 연결이 필요합니다.<br><br>
+                    <strong>해결 방법:</strong><br>
+                    1. 휴대폰 기본 녹음 앱으로 먼저 녹음 → "파일 업로드"로 첨부<br>
+                    2. 맥북/PC에서 이 페이지 열어서 직접 녹음<br>
+                    3. GitHub Pages 등 HTTPS 서버에 호스팅
+                `;
+                return;
+            }
+
+            // 3. 실제 마이크 권한 확인 시도
+            try {
+                // iOS Safari 특수 처리: 사용자 제스처 없이는 권한 요청 불가
+                if (isIOS) {
+                    statusEl.textContent = '📱 iOS: 녹음 버튼을 눌러 마이크를 허용해 주세요';
+                    statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-blue-100';
+                    recordBtn.disabled = false;
+                    recordingSupported = true;
+                    return;
+                }
+
+                // 권한 상태 확인 (지원하는 브라우저만)
+                if (navigator.permissions && navigator.permissions.query) {
+                    try {
+                        const permissionStatus = await navigator.permissions.query({ name: 'microphone' });
+                        
+                        if (permissionStatus.state === 'granted') {
+                            statusEl.textContent = '✅ 마이크 사용 가능! 녹음 시작 버튼을 눌러주세요';
+                            statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-green-100';
+                            recordingSupported = true;
+                        } else if (permissionStatus.state === 'denied') {
+                            statusEl.textContent = '🚫 마이크 권한이 거부됨 - 브라우저 설정에서 허용해 주세요';
+                            statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-red-100';
+                            recordBtn.disabled = true;
+                            recordingSupported = false;
+                            
+                            warningEl.style.display = 'block';
+                            warningMsgEl.innerHTML = `
+                                마이크 접근이 차단되어 있습니다.<br><br>
+                                <strong>허용 방법:</strong><br>
+                                • Chrome: 주소창 왼쪽 🔒 아이콘 클릭 → 마이크 허용<br>
+                                • Safari: 설정 → Safari → 마이크 → 허용<br>
+                                • 또는 "파일 업로드" 기능을 이용해 주세요
+                            `;
+                        } else {
+                            statusEl.textContent = '🎤 녹음 버튼을 눌러 마이크를 허용해 주세요';
+                            statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-blue-100';
+                            recordingSupported = true;
+                        }
+
+                        // 권한 상태 변경 감지
+                        permissionStatus.onchange = () => {
+                            checkRecordingSupport();
+                        };
+                    } catch (e) {
+                        // permissions.query가 microphone을 지원하지 않는 경우
+                        statusEl.textContent = '🎤 녹음 버튼을 눌러 마이크를 허용해 주세요';
+                        statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-blue-100';
+                        recordingSupported = true;
+                    }
+                } else {
+                    statusEl.textContent = '🎤 녹음 버튼을 눌러 마이크를 허용해 주세요';
+                    statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-blue-100';
+                    recordingSupported = true;
+                }
+
+                recordBtn.disabled = false;
+
+            } catch (error) {
+                console.error('녹음 지원 체크 오류:', error);
+                statusEl.textContent = '⚠️ 녹음 기능 확인 중 오류 발생';
+                statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-amber-100';
+                recordBtn.disabled = false;
+                recordingSupported = true;
+            }
+        }
+
+        // ==================== 녹음 시작 (개선) ====================
+        async function startRecording() {
+            const statusEl = document.getElementById('status-text');
+            const recordBtn = document.getElementById('record-btn');
+            const stopBtn = document.getElementById('stop-btn');
+
+            try {
+                // iOS Safari 특수 처리
+                const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+                
+                const constraints = {
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true
+                    }
+                };
+
+                const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                
+                // MIME 타입 선택 (브라우저 호환성)
+                let mimeType = 'audio/webm';
+                if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+                    mimeType = 'audio/webm;codecs=opus';
+                } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
+                    mimeType = 'audio/mp4';
+                } else if (MediaRecorder.isTypeSupported('audio/ogg')) {
+                    mimeType = 'audio/ogg';
+                }
+
+                mediaRecorder = new MediaRecorder(stream, { mimeType });
+                audioChunks = [];
+
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data.size > 0) {
+                        audioChunks.push(event.data);
+                    }
+                };
+
+                mediaRecorder.onstop = () => {
+                    const audioBlob = new Blob(audioChunks, { type: mimeType });
+                    currentAudioBlob = audioBlob;
+                    currentAudioFilename = `recording-${new Date().toISOString().slice(0,10)}-${Date.now()}.webm`;
+                    
+                    const audioUrl = URL.createObjectURL(audioBlob);
+                    document.getElementById('audio-playback').src = audioUrl;
+                    document.getElementById('audio-filename').textContent = `📁 ${currentAudioFilename}`;
+                    
+                    document.getElementById('playback-section').style.display = 'block';
+                    document.getElementById('recording-time').style.display = 'none';
+                    
+                    statusEl.textContent = '✅ 녹음 완료! 아래에서 재생하거나 저장하세요';
+                    statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-green-100';
+                };
+
+                mediaRecorder.onerror = (event) => {
+                    console.error('MediaRecorder 오류:', event.error);
+                    statusEl.textContent = '❌ 녹음 중 오류가 발생했습니다';
+                    statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-red-100';
+                    resetRecordingUI();
+                };
+
+                // 녹음 시작
+                mediaRecorder.start(1000); // 1초마다 데이터 수집
+                
+                // UI 업데이트
+                recordBtn.disabled = true;
+                recordBtn.textContent = '🔴 녹음 중...';
+                stopBtn.disabled = false;
+                stopBtn.className = 'flex-1 bg-blue-500 hover:bg-blue-600 text-white py-3 rounded-lg font-bold transition';
+                document.getElementById('recording-time').style.display = 'block';
+                document.getElementById('playback-section').style.display = 'none';
+                
+                statusEl.textContent = '🎤 녹음 중... 말씀해 주세요!';
+                statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-red-100';
+                
+                recordingStartTime = Date.now();
+                startTimer();
+
+            } catch (error) {
+                console.error('녹음 시작 오류:', error);
+                
+                let errorMessage = '마이크 접근에 실패했습니다.';
+                
+                if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+                    errorMessage = '마이크 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.';
+                } else if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
+                    errorMessage = '마이크를 찾을 수 없습니다. 마이크가 연결되어 있는지 확인해 주세요.';
+                } else if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
+                    errorMessage = '마이크가 다른 앱에서 사용 중입니다.';
+                } else if (error.name === 'OverconstrainedError') {
+                    errorMessage = '마이크 설정 오류입니다.';
+                } else if (error.name === 'SecurityError') {
+                    errorMessage = '보안 오류: HTTPS 연결이 필요하거나 권한이 없습니다.';
+                }
+
+                statusEl.textContent = `❌ ${errorMessage}`;
+                statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-red-100';
+                
+                // 경고 배너 표시
+                const warningEl = document.getElementById('security-warning');
+                const warningMsgEl = document.getElementById('security-message');
+                warningEl.style.display = 'block';
+                warningMsgEl.innerHTML = `
+                    ${errorMessage}<br><br>
+                    <strong>대안:</strong> 휴대폰 기본 녹음 앱으로 녹음 후, 위의 "오디오 파일 선택" 버튼으로 업로드해 주세요.
+                `;
+
+                resetRecordingUI();
+            }
+        }
+
+        // ==================== 녹음 정지 ====================
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                
+                // 스트림 트랙 정리
+                if (mediaRecorder.stream) {
+                    mediaRecorder.stream.getTracks().forEach(track => track.stop());
+                }
+            }
+            
+            resetRecordingUI();
+            clearInterval(timerInterval);
+        }
+
+        function resetRecordingUI() {
+            const recordBtn = document.getElementById('record-btn');
+            const stopBtn = document.getElementById('stop-btn');
+            
+            recordBtn.disabled = false;
+            recordBtn.textContent = '🔴 녹음 시작';
+            stopBtn.disabled = true;
+            stopBtn.className = 'flex-1 bg-gray-400 text-white py-3 rounded-lg font-bold transition';
+        }
+
+        // ==================== 파일 업로드 처리 ====================
+        function handleAudioUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const statusEl = document.getElementById('status-text');
+
+            // 파일 타입 확인
+            if (!file.type.startsWith('audio/')) {
+                alert('⚠️ 오디오 파일만 업로드할 수 있습니다.');
+                return;
+            }
+
+            // 파일 크기 확인 (50MB 제한)
+            if (file.size > 50 * 1024 * 1024) {
+                alert('⚠️ 파일 크기가 너무 큽니다. 50MB 이하의 파일을 선택해 주세요.');
+                return;
+            }
+
+            currentAudioBlob = file;
+            currentAudioFilename = file.name;
+
+            const audioUrl = URL.createObjectURL(file);
+            document.getElementById('audio-playback').src = audioUrl;
+            document.getElementById('audio-filename').textContent = `📁 ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+            document.getElementById('playback-section').style.display = 'block';
+
+            statusEl.textContent = '✅ 파일이 업로드되었습니다!';
+            statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-green-100';
+
+            // 입력 초기화 (같은 파일 다시 선택 가능하도록)
+            event.target.value = '';
+        }
+
+        // ==================== 타이머 ====================
+        function startTimer() {
+            const timerEl = document.getElementById('timer');
+            timerInterval = setInterval(() => {
+                const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
+                const minutes = Math.floor(elapsed / 60);
+                const seconds = elapsed % 60;
+                timerEl.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+            }, 100);
+        }
+
+        // ==================== 녹음 다운로드 ====================
+        function downloadRecording() {
+            if (!currentAudioBlob) {
+                alert('다운로드할 파일이 없습니다.');
+                return;
+            }
+
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(currentAudioBlob);
+            link.download = currentAudioFilename || `speech-${new Date().toISOString().split('T')[0]}.webm`;
+            link.click();
+        }
+
+        // ==================== 녹음 삭제 ====================
+        function discardRecording() {
+            const audioPlayback = document.getElementById('audio-playback');
+            if (audioPlayback.src) {
+                URL.revokeObjectURL(audioPlayback.src);
+            }
+            
+            audioPlayback.src = '';
+            currentAudioBlob = null;
+            currentAudioFilename = null;
+            
+            document.getElementById('playback-section').style.display = 'none';
+            document.getElementById('recording-time').style.display = 'none';
+            document.getElementById('audio-filename').textContent = '';
+            
+            const statusEl = document.getElementById('status-text');
+            statusEl.textContent = '🎤 녹음 버튼을 눌러 시작하거나 파일을 업로드하세요';
+            statusEl.parentElement.className = 'mb-3 p-3 rounded-lg bg-gray-100';
+            
+            audioChunks = [];
+        }
+
+        // ==================== 기본 날짜 설정 ====================
+        function setDefaultDate() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('pain-date').value = today;
+            document.getElementById('speech-date').value = today;
+        }
+
+        // ==================== 이벤트 리스너 ====================
+        function attachEventListeners() {
+            document.getElementById('pain-score').addEventListener('input', e => {
+                document.getElementById('pain-value').textContent = e.target.value;
+            });
+            document.getElementById('energy-score').addEventListener('input', e => {
+                document.getElementById('energy-value').textContent = e.target.value;
+            });
+
+            const sliders = [
+                {id: 'cons-b', val: 'cons-b-val'},
+                {id: 'cons-bb', val: 'cons-bb-val'},
+                {id: 'cons-p', val: 'cons-p-val'},
+                {id: 'cons-m', val: 'cons-m-val'},
+                {id: 'vowel-o', val: 'vowel-o-val'},
+                {id: 'vowel-u', val: 'vowel-u-val'},
+                {id: 'vowel-oe', val: 'vowel-oe-val'},
+                {id: 'vowel-wi', val: 'vowel-wi-val'},
+                {id: 'clarity', val: 'clarity-val'},
+                {id: 'sentence', val: 'sentence-val'}
+            ];
+
+            sliders.forEach(s => {
+                const el = document.getElementById(s.id);
+                if (el) {
+                    el.addEventListener('input', e => {
+                        document.getElementById(s.val).textContent = e.target.value;
+                    });
+                }
+            });
+        }
+
+        // ==================== 통증 데이터 토글 ====================
+        function togglePainType(val) {
+            if (painData.painTypes.includes(val)) {
+                painData.painTypes = painData.painTypes.filter(v => v !== val);
+            } else {
+                painData.painTypes.push(val);
+            }
+            updatePainButtons();
+        }
+
+        function togglePainLocation(val) {
+            if (painData.painLocations.includes(val)) {
+                painData.painLocations = painData.painLocations.filter(v => v !== val);
+            } else {
+                painData.painLocations.push(val);
+            }
+            updatePainButtons();
+        }
+
+        function setPainData(key, val) {
+            painData[key] = val;
+            updatePainButtons();
+        }
+
+        function updatePainButtons() {
+            document.querySelectorAll('.pain-type-btn').forEach(btn => {
+                const val = btn.getAttribute('data-value');
+                if (painData.painTypes.includes(val)) {
+                    btn.className = 'pain-type-btn px-3 py-2 rounded-lg text-sm font-medium bg-red-500 text-white';
+                } else {
+                    btn.className = 'pain-type-btn px-3 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200';
+                }
+            });
+
+            document.querySelectorAll('.pain-loc-btn').forEach(btn => {
+                const val = btn.textContent.includes('코') ? 'nose-inside' : 
+                           btn.textContent.includes('인중') ? 'philtrum' :
+                           btn.textContent.includes('윗입술') ? 'upper-lip' : 'nasal-ala';
+                if (painData.painLocations.includes(val)) {
+                    btn.className = 'pain-loc-btn px-4 py-3 rounded-lg text-sm font-medium bg-blue-500 text-white';
+                } else {
+                    btn.className = 'pain-loc-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200';
+                }
+            });
+
+            document.querySelectorAll('.swell-btn').forEach(btn => {
+                const val = btn.textContent.includes('경미') ? 'mild' : 
+                           btn.textContent.includes('보통') ? 'moderate' : 'severe';
+                btn.className = val === painData.swelling ? 
+                    'swell-btn px-4 py-3 rounded-lg text-sm font-medium bg-yellow-500 text-white' :
+                    'swell-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200';
+            });
+
+            document.querySelectorAll('.breath-btn').forEach(btn => {
+                const val = btn.textContent.includes('막힘') ? 'blocked' : 
+                           btn.textContent.includes('부분') ? 'partial' : 'clear';
+                btn.className = val === painData.breathing ? 
+                    'breath-btn px-4 py-3 rounded-lg text-sm font-medium bg-cyan-500 text-white' :
+                    'breath-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200';
+            });
+
+            document.querySelectorAll('.emo-btn').forEach(btn => {
+                const emotions = {
+                    '평온': 'calm', '불안': 'anxious', '피로': 'fatigued',
+                    '예민': 'sensitive', '무감각': 'blank', '희망': 'hopeful'
+                };
+                let val = '';
+                for (let [key, value] of Object.entries(emotions)) {
+                    if (btn.textContent.includes(key)) {
+                        val = value;
+                        break;
+                    }
+                }
+                btn.className = val === painData.emotion ? 
+                    'emo-btn px-4 py-3 rounded-lg text-sm font-medium bg-pink-500 text-white' :
+                    'emo-btn px-4 py-3 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200';
+            });
+        }
+
+        // ==================== 통증 기록 저장 ====================
+        function savePainRecord() {
+            const record = {
+                id: Date.now(),
+                type: 'pain',
+                date: document.getElementById('pain-date').value,
+                timeOfDay: document.getElementById('pain-time').value,
+                painScore: parseInt(document.getElementById('pain-score').value),
+                painTypes: painData.painTypes,
+                painLocations: painData.painLocations,
+                swelling: painData.swelling,
+                breathing: painData.breathing,
+                emotion: painData.emotion,
+                energy: parseInt(document.getElementById('energy-score').value),
+                medications: document.getElementById('pain-medications').value,
+                notes: document.getElementById('pain-notes').value,
+                timestamp: new Date().toLocaleString('ko-KR')
+            };
+
+            let records = JSON.parse(localStorage.getItem('painRecords') || '[]');
+            records.push(record);
+            localStorage.setItem('painRecords', JSON.stringify(records));
+
+            const msgBox = document.getElementById('pain-message');
+            msgBox.innerHTML = `<div class="text-center bg-green-100 text-green-700 p-4 rounded-lg">
+                <div class="text-2xl mb-2">✅</div>
+                <div class="font-bold">통증 기록이 저장되었습니다!</div>
+                <p class="text-sm mt-2">💙 데이터는 안전하게 저장되었어요</p>
+            </div>`;
+            msgBox.style.display = 'block';
+
+            setTimeout(() => {
+                document.getElementById('pain-medications').value = '';
+                document.getElementById('pain-notes').value = '';
+                setDefaultDate();
+                msgBox.style.display = 'none';
+            }, 2000);
+        }
+
+        // ==================== 언어 기록 저장 ====================
+        function saveSpeechRecord() {
+            const hasAudio = !!currentAudioBlob;
+            
+            const record = {
+                id: Date.now(),
+                type: 'speech',
+                date: document.getElementById('speech-date').value,
+                timeOfDay: document.getElementById('speech-time').value,
+                hasRecording: hasAudio,
+                audioFilename: currentAudioFilename || '',
+                consonants: {
+                    b: parseInt(document.getElementById('cons-b').value),
+                    bb: parseInt(document.getElementById('cons-bb').value),
+                    p: parseInt(document.getElementById('cons-p').value),
+                    m: parseInt(document.getElementById('cons-m').value)
+                },
+                vowels: {
+                    o: parseInt(document.getElementById('vowel-o').value),
+                    u: parseInt(document.getElementById('vowel-u').value),
+                    oe: parseInt(document.getElementById('vowel-oe').value),
+                    wi: parseInt(document.getElementById('vowel-wi').value)
+                },
+                clarity: parseInt(document.getElementById('clarity').value),
+                sentenceCompletion: parseInt(document.getElementById('sentence').value),
+                testContent: document.getElementById('test-content').value,
+                praatF1: document.getElementById('praat-f1').value || '',
+                praatF2: document.getElementById('praat-f2').value || '',
+                notes: document.getElementById('speech-notes').value,
+                timestamp: new Date().toLocaleString('ko-KR')
+            };
+
+            let records = JSON.parse(localStorage.getItem('speechRecords') || '[]');
+            records.push(record);
+            localStorage.setItem('speechRecords', JSON.stringify(records));
+
+            const msgBox = document.getElementById('speech-message');
+            msgBox.innerHTML = `<div class="text-center bg-green-100 text-green-700 p-4 rounded-lg">
+                <div class="text-2xl mb-2">✅</div>
+                <div class="font-bold">언어 기록이 저장되었습니다!</div>
+                <p class="text-sm mt-2">💙 ${hasAudio ? '🎤 오디오도 함께 저장됨! (다운로드 권장)' : '다음엔 녹음도 해보세요!'}</p>
+            </div>`;
+            msgBox.style.display = 'block';
+
+            setTimeout(() => {
+                document.getElementById('test-content').value = '';
+                document.getElementById('speech-notes').value = '';
+                document.getElementById('praat-f1').value = '';
+                document.getElementById('praat-f2').value = '';
+                discardRecording();
+                setDefaultDate();
+                msgBox.style.display = 'none';
+            }, 2500);
+        }
+
+        // ==================== 뷰 전환 ====================
+        function switchView(view) {
+            document.querySelectorAll('.view-content').forEach(v => v.style.display = 'none');
+            const selectedView = document.getElementById(`view-${view}`);
+            if (selectedView) {
+                selectedView.style.display = 'block';
+            }
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-blue-500', 'text-white');
+                btn.classList.add('text-gray-600');
+            });
+            const navBtn = document.getElementById(`nav-${view}`);
+            navBtn.classList.remove('text-gray-600');
+            navBtn.classList.add('bg-blue-500', 'text-white');
+
+            if (view === 'charts') {
+                setTimeout(() => renderCharts(), 100);
+            }
+        }
+
+        // ==================== 히스토리 로드 ====================
+        function loadPainHistory() {
+            const records = JSON.parse(localStorage.getItem('painRecords') || '[]');
+            const container = document.getElementById('history-container');
+
+            if (records.length === 0) {
+                container.innerHTML = '<p class="text-center text-gray-500 py-8">📭 아직 기록이 없어요</p>';
+                return;
+            }
+
+            container.innerHTML = records.slice().reverse().map(r => `
+                <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                            <h4 class="font-bold text-gray-800">${r.date}</h4>
+                            <p class="text-xs text-gray-600">${r.timestamp}</p>
+                        </div>
+                        <div class="text-right text-2xl font-bold text-red-500">
+                            ${r.painScore}/10
+                        </div>
+                    </div>
+                    ${r.notes ? `<p class="text-sm text-gray-700 mt-2">💭 ${r.notes}</p>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function loadSpeechHistory() {
+            const records = JSON.parse(localStorage.getItem('speechRecords') || '[]');
+            const container = document.getElementById('history-container');
+
+            if (records.length === 0) {
+                container.innerHTML = '<p class="text-center text-gray-500 py-8">📭 아직 기록이 없어요</p>';
+                return;
+            }
+
+            container.innerHTML = records.slice().reverse().map(r => `
+                <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                            <h4 class="font-bold text-gray-800">${r.date}</h4>
+                            <p class="text-xs text-gray-600">${r.timestamp}</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="font-bold text-green-600">명료도 ${r.clarity}/10</p>
+                            ${r.hasRecording ? `<p class="text-xs text-blue-600">🎤 ${r.audioFilename || '녹음 있음'}</p>` : ''}
+                        </div>
+                    </div>
+                    ${r.testContent ? `<p class="text-sm text-gray-700 mt-1">📝 ${r.testContent}</p>` : ''}
+                    ${r.notes ? `<p class="text-sm text-gray-700">💭 ${r.notes}</p>` : ''}
+                </div>
+            `).join('');
+        }
+
+        // ==================== 차트 렌더링 ====================
+        let painChartInstance = null;
+        let speechChartInstance = null;
+
+        function renderCharts() {
+            renderPainChart();
+            renderSpeechChart();
+        }
+
+        function renderPainChart() {
+            const records = JSON.parse(localStorage.getItem('painRecords') || '[]');
+            const ctx = document.getElementById('pain-chart');
+            if (!ctx) return;
+
+            if (painChartInstance) {
+                painChartInstance.destroy();
+            }
+
+            if (records.length === 0) {
+                ctx.parentElement.innerHTML = '<p class="text-center text-gray-500 py-8">📭 데이터가 없습니다</p><canvas id="pain-chart"></canvas>';
+                return;
+            }
+
+            const data = records.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+            painChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.map(r => r.date),
+                    datasets: [
+                        {
+                            label: '통증 정도 (0-10)',
+                            data: data.map(r => r.painScore),
+                            borderColor: '#ef4444',
+                            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        },
+                        {
+                            label: '에너지 레벨 (0-5)',
+                            data: data.map(r => r.energy),
+                            borderColor: '#22c55e',
+                            backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { position: 'top' } },
+                    scales: { y: { beginAtZero: true, max: 10 } }
+                }
+            });
+        }
+
+        function renderSpeechChart() {
+            const records = JSON.parse(localStorage.getItem('speechRecords') || '[]');
+            const ctx = document.getElementById('speech-chart');
+            if (!ctx) return;
+
+            if (speechChartInstance) {
+                speechChartInstance.destroy();
+            }
+
+            if (records.length === 0) {
+                ctx.parentElement.innerHTML = '<p class="text-center text-gray-500 py-8">📭 데이터가 없습니다</p><canvas id="speech-chart"></canvas>';
+                return;
+            }
+
+            const data = records.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+            speechChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.map(r => r.date),
+                    datasets: [
+                        {
+                            label: '발음 명료도 (0-10)',
+                            data: data.map(r => r.clarity),
+                            borderColor: '#3b82f6',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        },
+                        {
+                            label: '문장 완성도 (0-10)',
+                            data: data.map(r => r.sentenceCompletion),
+                            borderColor: '#8b5cf6',
+                            backgroundColor: 'rgba(139, 92, 246, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { position: 'top' } },
+                    scales: { y: { beginAtZero: true, max: 10 } }
+                }
+            });
+        }
+
+        // ==================== CSV/JSON 내보내기/가져오기 ====================
+        function exportToCSV() {
+            const painRecords = JSON.parse(localStorage.getItem('painRecords') || '[]');
+            const speechRecords = JSON.parse(localStorage.getItem('speechRecords') || '[]');
+
+            if (painRecords.length > 0) {
+                const painCSV = convertToCSV(painRecords);
+                downloadCSV(painCSV, `pain-records-${new Date().toISOString().split('T')[0]}.csv`);
+            }
+
+            if (speechRecords.length > 0) {
+                const speechCSV = convertToCSV(speechRecords);
+                downloadCSV(speechCSV, `speech-records-${new Date().toISOString().split('T')[0]}.csv`);
+            }
+
+            if (painRecords.length === 0 && speechRecords.length === 0) {
+                alert('📭 저장된 데이터가 없습니다!');
+            } else {
+                alert('✅ CSV 파일이 다운로드되었습니다!');
+            }
+        }
+
+        function convertToCSV(records) {
+            if (records.length === 0) return '';
+            const keys = Object.keys(records[0]);
+            const header = keys.join(',');
+            const rows = records.map(record => 
+                keys.map(key => {
+                    const value = record[key];
+                    if (Array.isArray(value) || typeof value === 'object') {
+                        return `"${JSON.stringify(value).replace(/"/g, '""')}"`;
+                    }
+                    return `"${String(value).replace(/"/g, '""')}"`;
+                }).join(',')
+            );
+            return [header, ...rows].join('\n');
+        }
+
+        function downloadCSV(csv, filename) {
+            const BOM = '\uFEFF';
+            const blob = new Blob([BOM + csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = filename;
+            link.click();
+        }
+
+        function importFromCSV() {
+            const input = document.getElementById('csvInput');
+            input.click();
+            
+            input.onchange = function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    try {
+                        const csv = event.target.result;
+                        const lines = csv.split('\n');
+                        const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
+                        
+                        const records = lines.slice(1).filter(l => l.trim()).map(line => {
+                            const values = parseCSVLine(line);
+                            const record = {};
+                            headers.forEach((h, i) => {
+                                let value = values[i] || '';
+                                value = value.replace(/^"|"$/g, '');
+                                if (value.startsWith('[') || value.startsWith('{')) {
+                                    try { value = JSON.parse(value); } catch (e) {}
+                                }
+                                record[h] = value;
+                            });
+                            return record;
+                        });
+
+                        if (records.length > 0 && records[0].type === 'pain') {
+                            const existing = JSON.parse(localStorage.getItem('painRecords') || '[]');
+                            localStorage.setItem('painRecords', JSON.stringify([...existing, ...records]));
+                        } else if (records.length > 0) {
+                            const existing = JSON.parse(localStorage.getItem('speechRecords') || '[]');
+                            localStorage.setItem('speechRecords', JSON.stringify([...existing, ...records]));
+                        }
+
+                        alert('✅ 데이터를 가져왔습니다!');
+                        location.reload();
+                    } catch (error) {
+                        alert('❌ CSV 파일을 읽을 수 없습니다: ' + error.message);
+                    }
+                };
+                reader.readAsText(file);
+                input.value = '';
+            };
+        }
+
+        function parseCSVLine(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                if (char === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        current += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (char === ',' && !inQuotes) {
+                    result.push(current.trim());
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            result.push(current.trim());
+            return result;
+        }
+
+        function downloadJSON() {
+            const painRecords = JSON.parse(localStorage.getItem('painRecords') || '[]');
+            const speechRecords = JSON.parse(localStorage.getItem('speechRecords') || '[]');
+
+            const backup = {
+                painRecords,
+                speechRecords,
+                exportDate: new Date().toLocaleString('ko-KR'),
+                version: '2.0'
+            };
+
+            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `recovery-diary-backup-${new Date().toISOString().split('T')[0]}.json`;
+            link.click();
+        }
+
+        function clearAllData() {
+            if (confirm('⚠️ 정말로 모든 데이터를 삭제하시겠습니까?\n\n이 작업은 복구할 수 없습니다!')) {
+                if (confirm('🔴 마지막 확인: 정말 삭제하시겠습니까?')) {
+                    localStorage.removeItem('painRecords');
+                    localStorage.removeItem('speechRecords');
+                    alert('✅ 모든 데이터가 삭제되었습니다.');
+                    location.reload();
+                }
+            }
+        }
+
+        function loadDataFromLocalStorage() {
+            console.log('💾 데이터 로드 완료');
+            const painCount = JSON.parse(localStorage.getItem('painRecords') || '[]').length;
+            const speechCount = JSON.parse(localStorage.getItem('speechRecords') || '[]').length;
+            console.log(`📊 통증 기록: ${painCount}개, 언어 기록: ${speechCount}개`);
+        }
+    </script>
+</body>
+</html>
